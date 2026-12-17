@@ -34,6 +34,10 @@ config NICE_VIEW_WIDGET_STATUS
     select LV_USE_ANIMIMG
     select LV_USE_ANIMATION
 
+# Status line under the toucan (battery and link symbols).
+config LV_FONT_MONTSERRAT_12
+    default y
+
 config NICE_VIEW_WIDGET_INVERTED
     bool "Invert display colors"
 

@@ -1,138 +1,170 @@
-#include <string.h>
+#include <stdio.h>
 
 #include <zephyr/kernel.h>
-#include <zephyr/drivers/spi.h>
 #include <lvgl.h>
 
 #include <zmk/display.h>
+#include <zmk/event_manager.h>
+#include <zmk/battery.h>
+#include <zmk/events/battery_state_changed.h>
+#include <zmk/events/split_peripheral_status_changed.h>
+#include <zmk/split/bluetooth/peripheral.h>
 
 #if LVGL_VERSION_MAJOR >= 9
 LV_IMAGE_DECLARE(toucan128);
-typedef lv_image_dsc_t toucan_image_dsc_t;
 #define toucan_image_create lv_image_create
 #define toucan_image_set_src lv_image_set_src
 #else
 LV_IMG_DECLARE(toucan128);
-typedef lv_img_dsc_t toucan_image_dsc_t;
 #define toucan_image_create lv_img_create
 #define toucan_image_set_src lv_img_set_src
 #endif
 
 /*
- * Burn-in protection for the nice!view (Sharp memory LCD).
+ * Left half screen: the toucan floats slowly up and down, with a status line
+ * underneath showing this half's link to the dongle, its battery and a bolt
+ * while it charges.
  *
- * A memory LCD needs its common electrode (VCOM) inverted regularly, or a DC
- * bias builds up and a static picture is retained ("burn-in"). Zephyr's ls0xx
- * driver only does that through an EXTCOMIN pin, which the nice!view does not
- * declare, and the screen here is a single static image that is never redrawn.
+ * The motion also keeps the image from burning in. The display is a Sharp
+ * memory LCD whose VCOM is never inverted (Zephyr's ls0xx driver only does
+ * that through an EXTCOMIN pin this board doesn't declare), so a picture that
+ * never changes slowly gets retained.
  *
- * Two things counter that:
- *  - VCOM is toggled in software about once a second with the panel's
- *    "display mode" command (no pixel data). Panels wired for software VCOM
- *    use it; panels wired for EXTCOMIN ignore it.
- *  - Every TOUCAN_PET_SHIFT_INTERVAL_S the image alternates between normal
- *    and inverted and moves by a couple of pixels, so no pixel holds the same
- *    state for hours and an existing ghost gets driven the other way.
+ * The bob is slow, so the panel is only rewritten every half second or so.
  */
 
-#ifndef TOUCAN_PET_VCOM_INTERVAL_MS
-#define TOUCAN_PET_VCOM_INTERVAL_MS 1000
+#ifndef TOUCAN_PET_BOB_PX
+#define TOUCAN_PET_BOB_PX 3 /* pixels above and below the resting point */
 #endif
 
-#ifndef TOUCAN_PET_SHIFT_INTERVAL_S
-#define TOUCAN_PET_SHIFT_INTERVAL_S (10 * 60)
+#ifndef TOUCAN_PET_BOB_HALF_PERIOD_MS
+#define TOUCAN_PET_BOB_HALF_PERIOD_MS 3000 /* time to float from top to bottom */
 #endif
 
-#define LS0XX_BIT_VCOM 0x02
+#define TOUCAN_Y_OFS -8 /* lift the toucan to make room for the status line */
 
-#define TOUCAN_PALETTE_BYTES 8 /* two 4-byte palette entries before the pixels */
+#if defined(CONFIG_LV_FONT_MONTSERRAT_12) && CONFIG_LV_FONT_MONTSERRAT_12
+#define STATUS_FONT (&lv_font_montserrat_12)
+#else
+#define STATUS_FONT LV_FONT_DEFAULT
+#endif
 
-static const struct spi_dt_spec display_bus =
-    SPI_DT_SPEC_GET(DT_CHOSEN(zephyr_display),
-                    SPI_OP_MODE_MASTER | SPI_WORD_SET(8) | SPI_TRANSFER_LSB | SPI_CS_ACTIVE_HIGH,
-                    0);
+#if IS_ENABLED(CONFIG_ZMK_BATTERY_CHARGE_STATUS)
+#define HAS_CHARGE_STATE 1
+#else
+#define HAS_CHARGE_STATE 0
+#endif
 
-static const int8_t shift_offsets[][2] = {{0, 0}, {2, 2}, {-2, 2}, {-2, -2}, {2, -2}};
+static lv_obj_t *status_label;
 
-static lv_obj_t *toucan_img;
-static lv_obj_t *toucan_screen;
-static lv_color_t screen_bg_normal;
-static lv_color_t screen_bg_inverted;
+static uint8_t battery_level;
+static bool battery_charging;
+static bool link_connected;
 
-static uint8_t inverted_map[2056];
-static toucan_image_dsc_t toucan_inverted;
+/* ---- status line ---- */
 
-static struct k_work_delayable vcom_work;
-static struct k_work_delayable shift_work;
-static bool vcom_state;
-static uint32_t shift_step;
-
-static void vcom_work_cb(struct k_work *work) {
-    uint8_t cmd[2] = {vcom_state ? LS0XX_BIT_VCOM : 0x00, 0x00};
-    const struct spi_buf buf = {.buf = cmd, .len = sizeof(cmd)};
-    const struct spi_buf_set set = {.buffers = &buf, .count = 1};
-
-    vcom_state = !vcom_state;
-    spi_write_dt(&display_bus, &set);
-
-    k_work_schedule_for_queue(zmk_display_work_q(), &vcom_work,
-                              K_MSEC(TOUCAN_PET_VCOM_INTERVAL_MS));
-}
-
-static void apply_shift_step(uint32_t step) {
-    bool invert = step % 2;
-    const int8_t *ofs = shift_offsets[(step / 2) % ARRAY_SIZE(shift_offsets)];
-
-    toucan_image_set_src(toucan_img, invert ? (const void *)&toucan_inverted : &toucan128);
-    lv_obj_set_style_bg_color(toucan_screen, invert ? screen_bg_inverted : screen_bg_normal,
-                              LV_PART_MAIN);
-    lv_obj_align(toucan_img, LV_ALIGN_CENTER, ofs[0], ofs[1]);
-}
-
-static void shift_work_cb(struct k_work *work) {
-    apply_shift_step(++shift_step);
-    k_work_schedule_for_queue(zmk_display_work_q(), &shift_work,
-                              K_SECONDS(TOUCAN_PET_SHIFT_INTERVAL_S));
-}
-
-static void init_inverted_image(void) {
-    BUILD_ASSERT(sizeof(inverted_map) >= TOUCAN_PALETTE_BYTES, "image buffer too small");
-    size_t len = MIN(sizeof(inverted_map), toucan128.data_size);
-
-    memcpy(inverted_map, toucan128.data, len);
-    /* Swap the two palette entries: index 0 takes index 1's colour and back. */
-    for (int i = 0; i < 4; i++) {
-        uint8_t tmp = inverted_map[i];
-        inverted_map[i] = inverted_map[4 + i];
-        inverted_map[4 + i] = tmp;
+static const char *battery_symbol(uint8_t level) {
+    if (level > 80) {
+        return LV_SYMBOL_BATTERY_FULL;
+    } else if (level > 55) {
+        return LV_SYMBOL_BATTERY_3;
+    } else if (level > 30) {
+        return LV_SYMBOL_BATTERY_2;
+    } else if (level > 10) {
+        return LV_SYMBOL_BATTERY_1;
     }
+    return LV_SYMBOL_BATTERY_EMPTY;
+}
 
-    toucan_inverted = toucan128;
-    toucan_inverted.data = inverted_map;
-    toucan_inverted.data_size = len;
+static void refresh_status_label(void) {
+    char text[48];
+
+    if (!status_label) {
+        return;
+    }
+    snprintf(text, sizeof(text), "%s%s   %s %u%%%s", LV_SYMBOL_BLUETOOTH,
+             link_connected ? "" : " " LV_SYMBOL_CLOSE, battery_symbol(battery_level),
+             battery_level, battery_charging ? " " LV_SYMBOL_CHARGE : "");
+    lv_label_set_text(status_label, text);
+}
+
+/* ---- battery ---- */
+
+struct pet_battery_state {
+    uint8_t level;
+    bool charging;
+};
+
+static void pet_battery_update_cb(struct pet_battery_state state) {
+    battery_level = state.level;
+    battery_charging = state.charging;
+    refresh_status_label();
+}
+
+static struct pet_battery_state pet_battery_get_state(const zmk_event_t *eh) {
+    const struct zmk_battery_state_changed *ev = eh ? as_zmk_battery_state_changed(eh) : NULL;
+    struct pet_battery_state state = {
+        .level = ev ? ev->state_of_charge : zmk_battery_state_of_charge(),
+    };
+#if HAS_CHARGE_STATE
+    enum zmk_battery_charge_state charge = ev ? ev->charge_state : zmk_battery_charge_state();
+    state.charging = charge == ZMK_BATTERY_CHARGE_STATE_CHARGING;
+#endif
+    return state;
+}
+
+ZMK_DISPLAY_WIDGET_LISTENER(pet_battery, struct pet_battery_state, pet_battery_update_cb,
+                            pet_battery_get_state)
+ZMK_SUBSCRIPTION(pet_battery, zmk_battery_state_changed);
+
+/* ---- link to the dongle ---- */
+
+static void pet_link_update_cb(bool connected) {
+    link_connected = connected;
+    refresh_status_label();
+}
+
+static bool pet_link_get_state(const zmk_event_t *eh) {
+    const struct zmk_split_peripheral_status_changed *ev =
+        eh ? as_zmk_split_peripheral_status_changed(eh) : NULL;
+    return ev ? ev->connected : zmk_split_bt_peripheral_is_connected();
+}
+
+ZMK_DISPLAY_WIDGET_LISTENER(pet_link, bool, pet_link_update_cb, pet_link_get_state)
+ZMK_SUBSCRIPTION(pet_link, zmk_split_peripheral_status_changed);
+
+/* ---- toucan ---- */
+
+static void bob_anim_cb(void *var, int32_t value) {
+    lv_obj_align((lv_obj_t *)var, LV_ALIGN_CENTER, 0, TOUCAN_Y_OFS + value);
+}
+
+static void start_bob(lv_obj_t *img) {
+    lv_anim_t anim;
+    lv_anim_init(&anim);
+    lv_anim_set_var(&anim, img);
+    lv_anim_set_values(&anim, -TOUCAN_PET_BOB_PX, TOUCAN_PET_BOB_PX);
+    lv_anim_set_time(&anim, TOUCAN_PET_BOB_HALF_PERIOD_MS);
+    lv_anim_set_playback_time(&anim, TOUCAN_PET_BOB_HALF_PERIOD_MS);
+    lv_anim_set_repeat_count(&anim, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_path_cb(&anim, lv_anim_path_ease_in_out);
+    lv_anim_set_exec_cb(&anim, bob_anim_cb);
+    lv_anim_start(&anim);
 }
 
 void setup_status_screen(lv_obj_t *screen) {
-    toucan_screen = screen;
-    toucan_img = toucan_image_create(screen);
-    toucan_image_set_src(toucan_img, &toucan128);
-    lv_obj_center(toucan_img);
+    lv_obj_t *img = toucan_image_create(screen);
+    toucan_image_set_src(img, &toucan128);
+    lv_obj_align(img, LV_ALIGN_CENTER, 0, TOUCAN_Y_OFS - TOUCAN_PET_BOB_PX);
+    start_bob(img);
 
-    screen_bg_normal = lv_obj_get_style_bg_color(screen, LV_PART_MAIN);
-    screen_bg_inverted =
-        lv_color_brightness(screen_bg_normal) > 127 ? lv_color_black() : lv_color_white();
-    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
+    status_label = lv_label_create(screen);
+    lv_obj_set_style_text_font(status_label, STATUS_FONT, LV_PART_MAIN);
+    lv_obj_align(status_label, LV_ALIGN_BOTTOM_MID, 0, -3);
+    lv_label_set_text(status_label, "");
 
-    init_inverted_image();
-
-    k_work_init_delayable(&vcom_work, vcom_work_cb);
-    k_work_init_delayable(&shift_work, shift_work_cb);
-    if (spi_is_ready_dt(&display_bus)) {
-        k_work_schedule_for_queue(zmk_display_work_q(), &vcom_work,
-                                  K_MSEC(TOUCAN_PET_VCOM_INTERVAL_MS));
-    }
-    k_work_schedule_for_queue(zmk_display_work_q(), &shift_work,
-                              K_SECONDS(TOUCAN_PET_SHIFT_INTERVAL_S));
+    pet_battery_init();
+    pet_link_init();
 }
 
 lv_obj_t *zmk_display_status_screen() {
