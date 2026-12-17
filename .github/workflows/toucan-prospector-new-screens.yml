@@ -21,7 +21,7 @@ jobs:
       board: '["xiao_ble//zmk"]'
       shield: '["toucan_left rgbled_adapter toucan_pet","toucan_right rgbled_adapter","settings_reset"]'
       kconfig: '["CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n"]'
-      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master essenceotd/prospector-zmk-module/operator-charge-status essenceotd/zmk-pointing-acceleration/main"]'
+      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/touch-report-optional essenceotd/prospector-zmk-module/operator-charge-status essenceotd/zmk-pointing-acceleration/main"]'
       branches: '["zampierilucas/zmk/feat/individual-hid-battery-reporting-v2"]'
       merge_artifacts: false
       export_config: true
@@ -33,7 +33,7 @@ jobs:
       shield: '["toucan_dongle prospector_adapter"]'
       # Operator layout with peripheral charging indicator; Windows modifier symbols.
       kconfig: '["CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_OPERATOR=y"]'
-      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master essenceotd/prospector-zmk-module/operator-charge-status essenceotd/zmk-pointing-acceleration/main"]'
+      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/touch-report-optional essenceotd/prospector-zmk-module/operator-charge-status essenceotd/zmk-pointing-acceleration/main"]'
       branches: '["zampierilucas/zmk/feat/individual-hid-battery-reporting-v2"]'
       merge_artifacts: false
       export_config: true
