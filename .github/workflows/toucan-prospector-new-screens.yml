@@ -1,4 +1,6 @@
-# Test build: Toucan with the Prospector "new status screens" on ZMK main (Zephyr 4.1).
+# Test build: Toucan with the Prospector "new status screens" on ZMK main (Zephyr 4.1),
+# using the ZMK branch from zmkfirmware/zmk#3458 so the halves report whether they are
+# charging, and a Prospector fork whose Operator screen shows it.
 # Runs on pushes to its own branch, so the working v0.3 build on master stays untouched.
 #
 # All builds drop the USB serial (CDC ACM) console that Zephyr's xiao_ble board adds on
@@ -19,8 +21,8 @@ jobs:
       board: '["xiao_ble//zmk"]'
       shield: '["toucan_left rgbled_adapter toucan_pet","toucan_right rgbled_adapter","settings_reset"]'
       kconfig: '["CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n"]'
-      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master carrefinho/prospector-zmk-module/feat/new-status-screens essenceotd/zmk-pointing-acceleration/main"]'
-      branches: '["zmkfirmware/zmk/main"]'
+      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master essenceotd/prospector-zmk-module/operator-charge-status essenceotd/zmk-pointing-acceleration/main"]'
+      branches: '["zampierilucas/zmk/feat/individual-hid-battery-reporting-v2"]'
       merge_artifacts: false
       export_config: true
   dongle:
@@ -29,15 +31,9 @@ jobs:
     with:
       board: '["xiao_ble//zmk"]'
       shield: '["toucan_dongle prospector_adapter"]'
-      # One dongle per status screen layout; Windows modifier symbols on all of them.
-      kconfig: >-
-        [
-          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_CLASSIC=y",
-          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_RADII=y",
-          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_FIELD=y",
-          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_OPERATOR=y"
-        ]
-      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master carrefinho/prospector-zmk-module/feat/new-status-screens essenceotd/zmk-pointing-acceleration/main"]'
-      branches: '["zmkfirmware/zmk/main"]'
+      # Operator layout with peripheral charging indicator; Windows modifier symbols.
+      kconfig: '["CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_OPERATOR=y"]'
+      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master essenceotd/prospector-zmk-module/operator-charge-status essenceotd/zmk-pointing-acceleration/main"]'
+      branches: '["zampierilucas/zmk/feat/individual-hid-battery-reporting-v2"]'
       merge_artifacts: false
       export_config: true

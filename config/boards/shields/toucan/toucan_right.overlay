@@ -107,3 +107,14 @@
     // Optional
     // input-processors = <&zip_xy_transform (INPUT_TRANSFORM_XY_SWAP | INPUT_TRANSFORM_X_INVERT | INPUT_TRANSFORM_Y_INVERT)>;
 };
+
+/ {
+    /* XIAO nRF52840 charger (BQ25101) ~CHG output on P0.17, the pin behind the
+       charge LED: pulled low while the battery charges. Used by ZMK's battery
+       charge status (zmkfirmware/zmk#3458) to tell the dongle this half is
+       charging; ignored by ZMK versions without that support. */
+    charge_status {
+        compatible = "zmk,battery-charge-status";
+        charging-gpios = <&gpio0 17 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+    };
+};
