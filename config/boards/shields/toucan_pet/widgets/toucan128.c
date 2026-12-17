@@ -148,6 +148,19 @@ const LV_ATTRIBUTE_MEM_ALIGN LV_ATTRIBUTE_LARGE_CONST LV_ATTRIBUTE_IMG_TOUCAN128
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
+#if LVGL_VERSION_MAJOR >= 9
+/* LVGL 9 (ZMK main / Zephyr 4.1): 1-bit indexed image, palette first, 16 bytes per row. */
+const lv_image_dsc_t toucan128 = {
+  .header.magic = LV_IMAGE_HEADER_MAGIC,
+  .header.cf = LV_COLOR_FORMAT_I1,
+  .header.flags = 0,
+  .header.w = 128,
+  .header.h = 128,
+  .header.stride = 16,
+  .data_size = 2056,
+  .data = toucan128_map,
+};
+#else
 const lv_img_dsc_t toucan128 = {
   .header.cf = LV_IMG_CF_INDEXED_1BIT,
   .header.always_zero = 0,
@@ -157,3 +170,4 @@ const lv_img_dsc_t toucan128 = {
   .data_size = 2056,
   .data = toucan128_map,
 };
+#endif
