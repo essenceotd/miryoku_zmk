@@ -1,5 +1,9 @@
 # Test build: Toucan with the Prospector "new status screens" on ZMK main (Zephyr 4.1).
 # Runs on pushes to its own branch, so the working v0.3 build on master stays untouched.
+#
+# All builds drop the USB serial (CDC ACM) console that Zephyr's xiao_ble board adds on
+# ZMK main, so the dongle is HID-only like the v0.3 build (the composite HID + serial
+# device was what the KM switch rejected).
 
 name: 'Toucan Prospector New Screens'
 on:
@@ -8,16 +12,32 @@ on:
     branches:
       - toucan-prospector-new-screens
 jobs:
-  build:
+  halves:
     uses: ./.github/workflows/main.yml
     secrets: inherit
     with:
       board: '["xiao_ble//zmk"]'
-      shield: '["toucan_left rgbled_adapter toucan_pet","toucan_right rgbled_adapter","toucan_dongle prospector_adapter", "settings_reset"]'
+      shield: '["toucan_left rgbled_adapter toucan_pet","toucan_right rgbled_adapter","settings_reset"]'
+      kconfig: '["CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n"]'
       modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master carrefinho/prospector-zmk-module/feat/new-status-screens essenceotd/zmk-pointing-acceleration/main"]'
-      # Second variant drops the USB serial (CDC ACM) console that Zephyr's xiao_ble
-      # board adds on ZMK main, so the dongle is HID-only like the v0.3 build.
-      kconfig: '["default", "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n"]'
       branches: '["zmkfirmware/zmk/main"]'
-      merge_artifacts: true
+      merge_artifacts: false
+      export_config: true
+  dongle:
+    uses: ./.github/workflows/main.yml
+    secrets: inherit
+    with:
+      board: '["xiao_ble//zmk"]'
+      shield: '["toucan_dongle prospector_adapter"]'
+      # One dongle per status screen layout; Windows modifier symbols on all of them.
+      kconfig: >-
+        [
+          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_CLASSIC=y",
+          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_RADII=y",
+          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_FIELD=y",
+          "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n\nCONFIG_PROSPECTOR_MODIFIER_OS_WINDOWS=y\nCONFIG_PROSPECTOR_STATUS_SCREEN_OPERATOR=y"
+        ]
+      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master carrefinho/prospector-zmk-module/feat/new-status-screens essenceotd/zmk-pointing-acceleration/main"]'
+      branches: '["zmkfirmware/zmk/main"]'
+      merge_artifacts: false
       export_config: true
