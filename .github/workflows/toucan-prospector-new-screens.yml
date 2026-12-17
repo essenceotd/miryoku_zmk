@@ -1,0 +1,20 @@
+# Test build: Toucan with the Prospector "new status screens" on ZMK main (Zephyr 4.1).
+# Runs on pushes to its own branch, so the working v0.3 build on master stays untouched.
+
+name: 'Toucan Prospector New Screens'
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - toucan-prospector-new-screens
+jobs:
+  build:
+    uses: ./.github/workflows/main.yml
+    secrets: inherit
+    with:
+      board: '["xiao_ble//zmk"]'
+      shield: '["toucan_left rgbled_adapter toucan_pet","toucan_right rgbled_adapter","toucan_dongle prospector_adapter", "settings_reset"]'
+      modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master carrefinho/prospector-zmk-module/feat/new-status-screens essenceotd/zmk-pointing-acceleration/main"]'
+      branches: '["zmkfirmware/zmk/main"]'
+      merge_artifacts: true
+      export_config: true

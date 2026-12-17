@@ -13,3 +13,4 @@ jobs:
       modules: '["caksoylar/zmk-rgbled-widget/v0.3-branch essenceotd/zmk_driver_azoteq/master carrefinho/prospector-zmk-module/main essenceotd/zmk-pointing-acceleration/main"]'
       branches: '["zmkfirmware/zmk/v0.3"]'
       merge_artifacts: true
+      export_config: true

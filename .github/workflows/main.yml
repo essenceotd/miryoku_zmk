@@ -47,6 +47,9 @@ on:
       merge_artifacts:
         type: boolean
         default: false
+      export_config:
+        type: boolean
+        default: false
 
 
 jobs:
@@ -370,6 +373,12 @@ jobs:
             fi
           done
           test "$MIRYOKU_DEBUG" = 'MIRYOKU_DEBUG_TRUE' && cp "${GITHUB_WORKSPACE}/zmk/app/build/zephyr/.config" "${{ steps.main.outputs.artifact_dir }}"
+          if [ "${{ inputs.export_config }}" = 'true' ]
+          then
+            # Kconfig and final devicetree, for comparing firmware builds.
+            cp "${GITHUB_WORKSPACE}/zmk/app/build/zephyr/.config" "${{ steps.main.outputs.artifact_dir }}/zephyr.config"
+            cp "${GITHUB_WORKSPACE}/zmk/app/build/zephyr/zephyr.dts" "${{ steps.main.outputs.artifact_dir }}/zephyr.dts" || true
+          fi
           echo "::endgroup::"
       - name: upload
         uses: actions/upload-artifact@v4
