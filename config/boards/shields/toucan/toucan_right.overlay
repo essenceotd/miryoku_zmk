@@ -76,6 +76,9 @@
         // duration and movement instead.
         two-finger-tap;
         three-finger-tap;
+        // Tap, then touch again within 300ms to hold left click and drag.
+        // Needs the driver's touch-report-optional branch (ignored elsewhere).
+        tap-drag;
 
         // Raw axes come in swapped/rotated relative to the case: left was
         // tracking as up, up was tracking as right. switch-xy realigns the
