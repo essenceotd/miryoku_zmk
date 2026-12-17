@@ -77,7 +77,7 @@
         two-finger-tap;
         three-finger-tap;
         // Tap, then touch again within 300ms to hold left click and drag.
-        // Needs the driver's touch-report-optional branch (ignored elsewhere).
+        // Needs the driver's touch-report-optional branch; older driver builds reject it.
         tap-drag;
 
         // Raw axes come in swapped/rotated relative to the case: left was
