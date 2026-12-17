@@ -15,6 +15,9 @@ jobs:
       board: '["xiao_ble//zmk"]'
       shield: '["toucan_left rgbled_adapter toucan_pet","toucan_right rgbled_adapter","toucan_dongle prospector_adapter", "settings_reset"]'
       modules: '["caksoylar/zmk-rgbled-widget/main essenceotd/zmk_driver_azoteq/master carrefinho/prospector-zmk-module/feat/new-status-screens essenceotd/zmk-pointing-acceleration/main"]'
+      # Second variant drops the USB serial (CDC ACM) console that Zephyr's xiao_ble
+      # board adds on ZMK main, so the dongle is HID-only like the v0.3 build.
+      kconfig: '["default", "CONFIG_USB_CDC_ACM=n\nCONFIG_CONSOLE=n\nCONFIG_UART_CONSOLE=n"]'
       branches: '["zmkfirmware/zmk/main"]'
       merge_artifacts: true
       export_config: true
